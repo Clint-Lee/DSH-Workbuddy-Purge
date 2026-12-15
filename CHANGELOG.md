@@ -1,3 +1,26 @@
+## 1.9.21 — 修复图片上传与国际版 11128，并修正 dsh-purge 按钮白底白字
+
+### 这次修的三个问题
+
+1. **发图片报 `Image request maxImageBytes must be a positive integer.`**
+   - DSH 0.3.0-rc.2 的 `dsh-llm-pi-ai` 需要 `requestImageBudgetCount`；插件 profile 缺这一项时，单图字节预算会算成 `NaN`。
+   - 现在在 adapter 请求配置里补上 `requestImageBudgetCount: 20`。
+2. **国际版模型返回 `400 / 11128 request illegal`**
+   - 国际版网关要求官方客户端的会话请求头，并要求首条消息是 `system`。
+   - 现在 chat 请求会生成并附带 `X-Conversation-ID` / `X-Conversation-Request-ID` / `X-Conversation-Message-ID` / `X-Request-ID`，并确保首条消息为 `system`。
+   - 国际版路由不再把 system 指令降级成 user 消息，避免再次触发 11128。
+3. **dsh-purge 样式：按钮白色看不见**
+   - 根因：深色主题下 primary 按钮背景取 `label-primary`，文字又固定 `#fff`，形成白底白字。
+   - 现在新增 `--dshp-on-accent`，深色主题下按钮文字改为深色，浅色主题保持白色，按钮可读。
+
+### 分发包
+
+- Windows 一键 zip 更新到 `dist/DSH-Workbuddy-Purge-v1.9.21.zip`。
+- Linux / macOS 自解压安装脚本更新到 `dist/DSH-Workbuddy-Purge-v1.9.21-linux.sh`。
+- 两个包都包含修复后的 `lib/index.js` 与 `packages/dsh-purge/client.js`。
+
+---
+
 ## 1.9.20 — Hy4 保存后立刻出现在模型选择器，dist 增加 Linux 一键安装
 
 ### 这次修的是什么

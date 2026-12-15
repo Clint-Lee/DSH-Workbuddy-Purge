@@ -307,6 +307,12 @@ function commonHeaders(credential: WorkBuddyCredential): Record<string, string> 
 
 /** Chat request headers, including the X-No-* conventions the official CLI uses. */
 function chatHeaders(credential: WorkBuddyCredential): Record<string, string> {
+  // The international gateway rejects otherwise-valid chat bodies unless the
+  // official client's conversation headers are present (business code 11128).
+  // Generate a fresh triple per request; X-Request-ID mirrors the message id.
+  const conversationId = randomUUID().replaceAll('-', '')
+  const requestId = randomUUID().replaceAll('-', '')
+  const messageId = randomUUID().replaceAll('-', '')
   const headers: Record<string, string> = {
     ...commonHeaders(credential),
     'Content-Type': 'application/json',
@@ -319,6 +325,10 @@ function chatHeaders(credential: WorkBuddyCredential): Record<string, string> {
       : { 'X-Enterprise-Id': credential.enterpriseId },
     ...credential.domain === '' ? { 'X-No-Department-Info': '1' } : { 'X-Domain': credential.domain },
     'X-Product': 'SaaS',
+    'X-Conversation-ID': conversationId,
+    'X-Conversation-Request-ID': requestId,
+    'X-Conversation-Message-ID': messageId,
+    'X-Request-ID': messageId,
   }
   return headers
 }
@@ -1248,6 +1258,14 @@ export class WorkBuddyUpstreamClient {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
         const message = value as Record<string, unknown>
         message['role'] = gatewayRole(message['role'])
+      }
+      // The international gateway rejects a chat whose first message is not
+      // "system" even when every other shape is valid (also code 11128).
+      if (obj['messages'].length > 0) {
+        const first = obj['messages'][0] as Record<string, unknown>
+        if (first['role'] !== 'system') {
+          obj['messages'].unshift({ role: 'system', content: 'You are a helpful assistant.' })
+        }
       }
     }
     const choice = obj['tool_choice']

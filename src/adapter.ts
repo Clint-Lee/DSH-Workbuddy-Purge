@@ -45,6 +45,11 @@ const REQUEST_IMAGE_BUDGETS = {
   maxRequestImageBytes: 20_971_520,
   requestImagePixelBudget: 4_194_304,
   requestImageMaxBytes: 1_048_576,
+  // Required by dsh-llm-pi-ai >= 0.3.0-rc.2. The adapter divides
+  // maxRequestImageBytes by this count to cap each image; omitting it turned
+  // the per-image cap into NaN and failed every image request with
+  // "Image request maxImageBytes must be a positive integer."
+  requestImageBudgetCount: 20,
 } as const
 
 /**

@@ -466,7 +466,10 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       }
       tried.push(account.label)
 
-      const preparedBody = instructionsInBand ? client.sanitizeForChannel(raw, { demoteInstructions: true }) : prepared
+      // The international gateway requires the first message to stay `system`;
+      // demoting instructions to a user turn there only produces another 11128.
+      const useInBand = instructionsInBand && region !== 'global'
+      const preparedBody = useInBand ? client.sanitizeForChannel(raw, { demoteInstructions: true }) : prepared
       let result = await client.chatStream(account.credential, preparedBody, controller.signal)
 
       // A body this plugin can rebuild is retried before the failure is allowed
@@ -496,7 +499,7 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
           )
           result = await client.chatStream(account.credential, safe, controller.signal)
         }
-        if (!result.ok && needsGatewaySafeRebuild(result.message) && !instructionsInBand) {
+        if (!result.ok && needsGatewaySafeRebuild(result.message) && !instructionsInBand && region !== 'global') {
           const inBand = client.sanitizeForChannel(raw, { demoteInstructions: true })
           if (inBand !== safe) {
             logger?.warn(
