@@ -30,6 +30,37 @@ for required in "$ROOT/lib/client.js" "$ROOT/lib/index.js" "$ROOT/packages/dsh-p
 done
 ok "插件包完整（$ROOT）"
 
+# 1.9.22: reject old cached packages. An old installer still reported "installed"
+# while DSH loaded stale lib/index.js, producing the maxImageBytes / 11128 errors.
+version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8-sig")).get("version",""))' "$ROOT/package.json" 2>/dev/null || true)"
+if ! python3 - "$ROOT" "$version" <<'PY'
+import sys
+root, version = sys.argv[1], sys.argv[2]
+def read(rel):
+    with open(root + '/' + rel, encoding='utf-8') as f:
+        return f.read()
+index = read('lib/index.js')
+purge = read('packages/dsh-purge/client.js')
+missing = [m for m in ['requestImageBudgetCount: 20', 'X-Conversation-ID', 'You are a helpful assistant.'] if m not in index]
+if '--dshp-on-accent' not in purge:
+    missing.append('--dshp-on-accent')
+try:
+    nums = tuple(int(x) for x in version.split('.')[:3])
+    if nums < (1, 9, 22):
+        missing.append('version=' + version + ' (<1.9.22)')
+except Exception:
+    missing.append('version=' + repr(version))
+if missing:
+    print('ERR_OLD_PACKAGE=' + ','.join(missing))
+    sys.exit(2)
+PY
+then
+  err "你拿到的是旧安装包，缺少本次修复标记或版本低于 v1.9.22"
+  err "请重新下载最新安装包，删除旧解压目录后完整解压，再运行本脚本。"
+  exit 1
+fi
+ok "版本 ${version}，修复标记齐全（图片预算 / 国际版会话头 / purge 按钮对比度）"
+
 if [[ ! -d "$PROFILE" ]]; then
   err "未检测到 desktop profile：$PROFILE"
   err "请先安装并至少成功启动一次 DeepSeek Harness。"
@@ -57,6 +88,50 @@ link_dir "$PLUGINS/dsh-workbuddy-xdpool" "$ROOT"
 link_dir "$PLUGINS/dsh-purge" "$ROOT/packages/dsh-purge"
 link_dir "$NODE_MODULES/dsh-workbuddy-xdpool" "$ROOT"
 link_dir "$NODE_MODULES/dsh-purge" "$ROOT/packages/dsh-purge"
+
+# Force-overwrite any stale installed copies DSH may resolve instead of the link.
+overwritten=0
+while IFS= read -r -d '' f; do
+  if [ "$f" != "$ROOT/lib/index.js" ]; then
+    cp -f "$ROOT/lib/index.js" "$f" || true
+    overwritten=$((overwritten + 1))
+  fi
+done < <(find "$DSH_HOME" -type f -path '*dsh-workbuddy-xdpool*/lib/index.js' -print0 2>/dev/null || true)
+for rel in lib/client.js lib/bin.js cordis.patch.yml; do
+  while IFS= read -r -d '' f; do
+    if [ "$f" != "$ROOT/$rel" ]; then
+      cp -f "$ROOT/$rel" "$f" || true
+      overwritten=$((overwritten + 1))
+    fi
+  done < <(find "$DSH_HOME" -type f -path "*dsh-workbuddy-xdpool*/$rel" -print0 2>/dev/null || true)
+done
+while IFS= read -r -d '' f; do
+  if [ "$f" != "$ROOT/packages/dsh-purge/client.js" ]; then
+    cp -f "$ROOT/packages/dsh-purge/client.js" "$f" || true
+    overwritten=$((overwritten + 1))
+  fi
+done < <(find "$DSH_HOME" -type f -path '*dsh-purge*/client.js' -print0 2>/dev/null || true)
+while IFS= read -r -d '' f; do
+  if [ "$f" != "$ROOT/packages/dsh-purge/cordis.patch.yml" ]; then
+    cp -f "$ROOT/packages/dsh-purge/cordis.patch.yml" "$f" || true
+    overwritten=$((overwritten + 1))
+  fi
+done < <(find "$DSH_HOME" -type f -path '*dsh-purge*/cordis.patch.yml' -print0 2>/dev/null || true)
+while IFS= read -r -d '' f; do
+  if [ "$f" != "$ROOT/package.json" ]; then
+    cp -f "$ROOT/package.json" "$f" || true
+    overwritten=$((overwritten + 1))
+  fi
+done < <(find "$DSH_HOME" -type f -path '*dsh-workbuddy-xdpool*/package.json' -print0 2>/dev/null || true)
+while IFS= read -r -d '' f; do
+  if [ "$f" != "$ROOT/packages/dsh-purge/package.json" ]; then
+    cp -f "$ROOT/packages/dsh-purge/package.json" "$f" || true
+    overwritten=$((overwritten + 1))
+  fi
+done < <(find "$DSH_HOME" -type f -path '*dsh-purge*/package.json' -print0 2>/dev/null || true)
+if [ "$overwritten" -gt 0 ]; then
+  ok "强制覆盖 $overwritten 个旧版插件文件副本（防止 DSH 仍加载旧代码）"
+fi
 
 info "2/3 注册到 DSH profile"
 if [[ -f "$PACKAGE_JSON" ]]; then

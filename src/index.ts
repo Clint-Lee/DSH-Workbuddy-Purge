@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url'
 import { ensurePurgeGuard } from './purge-guard.ts'
 import { registerUpdateRoutes } from './update-routes.ts'
 import { readInstalledVersion } from './update-source.ts'
+import { clearAtRestKeyCache } from './at-rest.ts'
 
 /**
  * This plugin's install root, the tree its own provider is assembled from.
@@ -1055,6 +1056,12 @@ function canonicalJson(value: unknown): string {
     shim,
     get adapter() { return builtAdapter },
     async rescan() {
+      // "Detect accounts again" is the exact moment a user expects a fresh
+      // WorkBuddy sign-in to be picked up. A failed key probe is negative-cached
+      // for 60s, so without clearing it here the button could keep reporting
+      // "encrypted, start WorkBuddy once" even after the app was opened/signed in.
+      // No user env var, restart or manual step: just retry the key discovery.
+      clearAtRestKeyCache()
       const accounts = await core.pool.scan()
       ctx.logger.info?.(`dsh-workbuddy-xdpool: discovered ${accounts.length} account(s)`)
       // Also re-fetch the catalog. "Detect accounts again" is the button users

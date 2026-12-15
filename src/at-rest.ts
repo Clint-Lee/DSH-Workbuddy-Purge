@@ -519,16 +519,68 @@ function windowsFallbackAppPaths(env: NodeJS.ProcessEnv): string[] {
       out.push(join(root, 'Programs', 'WorkBuddy', name))
     }
   }
-  // One level below each root, covering `D:\\workbuddy\\`, `D:\\workbuddyai\\`.
-  for (const root of roots) {
+  // Recursively find the executable under plausible roots. Users install to
+  // arbitrary folders (`D:\ruanjian\anzhuang\腾讯\WorkBuddy\WorkBuddy.exe`);
+  // a one-level probe misses those and then wrongly tells them to open the app.
+  // Bounded depth + dedupe keep this cheap and prevent symlink loops.
+  const seen = new Set<string>()
+  const walk = (dir: string, depth: number): void => {
+    if (depth > 4 || seen.has(dir)) return
+    seen.add(dir)
     try {
-      for (const entry of readdirSync(root)) {
-        if (!/^(workbuddy|codebuddy)/iu.test(entry)) continue
-        for (const name of APP_EXECUTABLE_NAMES) out.push(join(root, entry, name))
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && APP_EXECUTABLE_NAMES.includes(entry.name)) {
+          out.push(join(dir, entry.name))
+          continue
+        }
+        if (!entry.isDirectory()) continue
+        const lower = entry.name.toLowerCase()
+        // Only descend into folders that could plausibly hold the client.
+        if (depth <= 1 || /workbuddy|codebuddy|腾讯|tencent|software|ruanjian|anzhuang|install|program/i.test(lower)) {
+          walk(join(dir, entry.name), depth + 1)
+        }
       }
     } catch {
-      // Unreadable root: skip it.
+      // Unreadable directory: skip it.
     }
+  }
+  for (const root of roots) walk(root, 0)
+  return out
+}
+
+/**
+ * Executables of WorkBuddy processes that are ALREADY RUNNING.
+ *
+ * This is the most reliable answer on a machine where the app was installed to
+ * a non-standard directory: no registry entry is needed and no env override is
+ * required. The users who report "WorkBuddy is open but the plugin says start
+ * WorkBuddy once" are exactly the case this covers — the process is right there,
+ * its `Path` is the real binary that owns the at-rest key.
+ *
+ * Best-effort and Windows-only: a failed snapshot simply contributes nothing
+ * and the registry / drive fallbacks still run.
+ */
+function windowsRunningAppPaths(): string[] {
+  if (process.platform !== 'win32') return []
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    'try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}',
+    "Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(WorkBuddy|WorkBuddyAI|CodeBuddy)\\.exe$' -or $_.ExecutablePath -match 'WorkBuddy|WorkBuddyAI' } | ForEach-Object { if ($_.ExecutablePath) { Write-Output $_.ExecutablePath } }",
+  ].join('\n')
+  let stdout: string
+  try {
+    stdout = execFileSync(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { encoding: 'utf8', timeout: 10_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+    )
+  } catch {
+    return []
+  }
+  const out: string[] = []
+  for (const line of stdout.split(/\r?\n/u)) {
+    const candidate = line.trim()
+    if (candidate !== '' && existsSync(candidate)) out.push(candidate)
   }
   return out
 }
@@ -559,6 +611,9 @@ export function workbuddyAppExecutableCandidates(
 ): string[] {
   const candidates: (string | undefined)[] = [env[WORKBUDDY_APP_EXECUTABLE_ENV]?.trim()]
   if (platform === 'win32') {
+    // Running process first: when the app is open this is the exact binary that
+    // owns the encrypted auth file. No user setup required.
+    candidates.push(...windowsRunningAppPaths())
     candidates.push(...registryPaths())
     candidates.push(...windowsFallbackAppPaths(env))
   } else if (platform === 'darwin') {
@@ -843,5 +898,3 @@ export function clearAtRestKeyCache(): void {
   inflightKeys = undefined
   lastKeyFailureAtMs = 0
 }
-
-

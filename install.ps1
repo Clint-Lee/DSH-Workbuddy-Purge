@@ -59,6 +59,13 @@ $mainEntry = Join-Path $repoDir 'lib\client.js'
 $mainIndex = Join-Path $repoDir 'lib\index.js'
 $purgeDir  = Join-Path $repoDir 'packages\dsh-purge'
 $purgeEntry = Join-Path $purgeDir 'client.js'
+$rootPkg   = Join-Path $repoDir 'package.json'
+$purgePkg  = Join-Path $purgeDir 'package.json'
+$mainIndex = Join-Path $repoDir 'lib\index.js'
+$mainClient= Join-Path $repoDir 'lib\client.js'
+$mainBin   = Join-Path $repoDir 'lib\bin.js'
+$mainPatch = Join-Path $repoDir 'cordis.patch.yml'
+$purgePatch= Join-Path $purgeDir 'cordis.patch.yml'
 
 $missing = @()
 foreach ($f in @($mainEntry, $mainIndex)) { if (-not (Test-Path -LiteralPath $f)) { $missing += $f } }
@@ -75,6 +82,36 @@ if ($missing.Count -gt 0) {
     exit 1
 }
 Write-Ok "插件包完整（$repoDir）"
+
+# ── 0b. 强制校验：必须是含有本次修复的新包 ──────────────────────────────────
+# 1.9.21 之前的一键包在很多机器上被 pnpm 缓存成旧内容：脚本照样显示"安装成功"，
+# 但 DSH 实际加载的 lib/index.js 还是旧的，于是发图片依旧报
+# "Image request maxImageBytes must be a positive integer." / 11128。
+# 这里直接读包内文件校验修复标记；旧包当场失败，绝不让它继续安装。
+try {
+    $pkgObj = (Get-Content -LiteralPath $rootPkg -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $pkgVer = [string]$pkgObj.version
+} catch { $pkgVer = '' }
+$indexText = ''
+if (Test-Path -LiteralPath $mainIndex) { $indexText = [System.IO.File]::ReadAllText($mainIndex) }
+$purgeText = ''
+if (Test-Path -LiteralPath $purgeEntry) { $purgeText = [System.IO.File]::ReadAllText($purgeEntry) }
+$needMarks = @('requestImageBudgetCount: 20', 'X-Conversation-ID', 'You are a helpful assistant.')
+$missingMarks = @()
+foreach ($mark in $needMarks) { if (-not $indexText.Contains($mark)) { $missingMarks += $mark } }
+if (-not $purgeText.Contains('--dshp-on-accent')) { $missingMarks += '--dshp-on-accent' }
+$parsedVer = $null
+if ([version]::TryParse($pkgVer, [ref]$parsedVer) -and $parsedVer -lt [version]'1.9.22') { $missingMarks += "version=$pkgVer (<1.9.22)" }
+if ($missingMarks.Count -gt 0) {
+    Write-Err "你拿到的是旧安装包，缺少本次修复标记：$($missingMarks -join ', ')"
+    Write-Host ""
+    Write-Host "   请重新从提供者处获取 v1.9.22 或更新的安装包，" -ForegroundColor Yellow
+    Write-Host "   删除旧解压目录后完整解压，再运行本脚本。" -ForegroundColor Yellow
+    Write-Host ""
+    Read-Host "按回车退出"
+    exit 1
+}
+Write-Ok "版本 $pkgVer，修复标记齐全（图片预算 / 国际版会话头 / purge 按钮对比度）"
 
 # ── 1. 自检：DSH 是否安装 ────────────────────────────────────────────────────
 $dshHome = Join-Path $env:USERPROFILE '.dsh'
@@ -152,11 +189,90 @@ Write-Ok "dsh-workbuddy-xdpool -> $repoDir"
 New-Junction (Join-Path $pluginsDir 'dsh-purge') $purgeDir
 Write-Ok "dsh-purge -> $purgeDir"
 
-New-Junction (Join-Path $nodeModulesDir 'dsh-workbuddy-xdpool') $repoDir
-Write-Ok "node_modules/dsh-workbuddy-xdpool"
+$dshPoolNodeModules = Join-Path $dshHome '.workbuddy-xdpool'
+$allNodeModules = @($nodeModulesDir)
+if (Test-Path -LiteralPath $dshPoolNodeModules) {
+    $allNodeModules += (Join-Path $dshPoolNodeModules 'node_modules')
+}
 
-New-Junction (Join-Path $nodeModulesDir 'dsh-purge') $purgeDir
-Write-Ok "node_modules/dsh-purge"
+foreach ($nm in $allNodeModules) {
+    if (-not (Test-Path -LiteralPath $nm)) { continue }
+    New-Junction (Join-Path $nm 'dsh-workbuddy-xdpool') $repoDir
+    Write-Ok "$(Split-Path $nm -Parent)\node_modules\dsh-workbuddy-xdpool"
+    New-Junction (Join-Path $nm 'dsh-purge') $purgeDir
+    Write-Ok "$(Split-Path $nm -Parent)\node_modules\dsh-purge"
+}
+
+# Force-overwrite every stale installed copy under $dshHome. This is the real
+# fix for "one-click install succeeded but image still fails" on other PCs:
+# DSH may resolve the plugin through a pnpm/store copy or an older extracted
+# directory instead of the junction we just rebuilt. Overwrite every matching
+# lib/index.js and packages/dsh-purge/client.js so no stale copy can win.
+$overwritten = 0
+foreach ($searchRoot in @($dshHome)) {
+    if (-not (Test-Path -LiteralPath $searchRoot)) { continue }
+    Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter 'index.js' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'dsh-workbuddy-xdpool' -and $_.FullName -match '[\\/]lib[\\/]index\.js$' } |
+        ForEach-Object {
+            try {
+                if ($_.FullName -ne $mainIndex) {
+                    Copy-Item -LiteralPath $mainIndex -Destination $_.FullName -Force
+                    $overwritten++
+                }
+            } catch { }
+        }
+    foreach ($pair in @(
+        @('client.js', $mainClient, '[\\/]lib[\\/]client\.js$'),
+        @('bin.js', $mainBin, '[\\/]lib[\\/]bin\.js$'),
+        @('cordis.patch.yml', $mainPatch, '[\\/]cordis\.patch\.yml$')
+    )) {
+        Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter $pair[0] -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'dsh-workbuddy-xdpool' -and $_.FullName -match $pair[2] } |
+            ForEach-Object {
+                try {
+                    if ($_.FullName -ne $pair[1]) { Copy-Item -LiteralPath $pair[1] -Destination $_.FullName -Force; $overwritten++ }
+                } catch { }
+            }
+    }
+    Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter 'client.js' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'dsh-purge' -and $_.FullName -match '[\\/]client\.js$' } |
+        ForEach-Object {
+            try {
+                if ($_.FullName -ne $purgeEntry) {
+                    Copy-Item -LiteralPath $purgeEntry -Destination $_.FullName -Force
+                    $overwritten++
+                }
+            } catch { }
+        }
+    Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter 'cordis.patch.yml' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'dsh-purge' -and $_.FullName -match '[\\/]cordis\.patch\.yml$' } |
+        ForEach-Object {
+            try {
+                if ($_.FullName -ne $purgePatch) { Copy-Item -LiteralPath $purgePatch -Destination $_.FullName -Force; $overwritten++ }
+            } catch { }
+        }
+    Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter 'package.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'dsh-workbuddy-xdpool' -and $_.FullName -match '[\\/]package\.json$' } |
+        ForEach-Object {
+            try {
+                if ($_.FullName -ne $rootPkg) {
+                    Copy-Item -LiteralPath $rootPkg -Destination $_.FullName -Force
+                    $overwritten++
+                }
+            } catch { }
+        }
+    Get-ChildItem -LiteralPath $searchRoot -Recurse -File -Filter 'package.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'dsh-purge' -and $_.FullName -match '[\\/]package\.json$' } |
+        ForEach-Object {
+            try {
+                if ($_.FullName -ne $purgePkg) {
+                    Copy-Item -LiteralPath $purgePkg -Destination $_.FullName -Force
+                    $overwritten++
+                }
+            } catch { }
+        }
+}
+if ($overwritten -gt 0) { Write-Ok "强制覆盖 $overwritten 个旧版插件文件副本（防止 DSH 仍加载旧代码）" }
 
 # 升级清理：旧版本可能留下指向其他目录的残留。
 # 只处理“本插件名 + .bak-时间戳”这种我们自己产生的备份，绝不碰用户其他插件。

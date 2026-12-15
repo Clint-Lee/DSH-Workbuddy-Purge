@@ -1,3 +1,19 @@
+## 1.9.22 — 一键安装强制覆盖旧副本，解决别人装完仍报图片错误
+
+### 这次修的是什么
+
+1.9.21 的包本身已经包含图片请求与国际版 11128 修复，但别人机器上 DSH 仍可能通过 `%USERPROFILE%\.dsh` 下的旧 `node_modules` / `.pnpm` / 旧解压目录副本加载旧的 `lib/index.js`。结果是：一键脚本显示安装成功，实际发图片仍报 `maxImageBytes` 或 11128。
+
+1.9.22 做三件事：
+
+1. **安装包自检**：一键脚本安装前校验包版本 >= 1.9.22，并校验 `requestImageBudgetCount`、国际版会话头、`dsh-purge` 按钮对比度修复标记。旧包直接失败，不再假装安装成功。
+2. **强制覆盖旧副本**：在 `%USERPROFILE%\.dsh` 全目录搜索所有 `dsh-workbuddy-xdpool/lib/index.js` 与 `dsh-purge/client.js`，用新包内容覆盖，确保 DSH 无论从 junction 还是旧副本解析，拿到的都是修复版。
+3. **同步 Linux/macOS 脚本**：自解压安装器同样做版本校验和旧副本覆盖。
+4. **修复安装脚本编码**：`install.ps1` 恢复为带 BOM 的 UTF-8，避免 Windows PowerShell 5.1 按 GBK 解码中文注释导致语法错误。覆盖列表同时包含主 `lib/client.js`、`lib/bin.js`、`cordis.patch.yml`、purge 的 `cordis.patch.yml` 与两份 `package.json`。
+5. **默认无需用户打开 WorkBuddy**：插件对已安装客户端做有界递归搜索（国内版 / 国际版 / 中文与常见安装目录），并用无界面的 `ELECTRON_RUN_AS_NODE` 方式向 `WorkBuddy.exe` 读取内置密钥；不需要打开 WorkBuddy UI，也不需要设置 `WORKBUDDY_APP_EXECUTABLE`。只有真正找不到客户端时才在凭据跳过原因里提示“客户端未安装或不在可自动识别路径”。点「重新检测账号」会清除密钥失败缓存并立即重试。
+
+---
+
 ## 1.9.21 — 修复图片上传与国际版 11128，并修正 dsh-purge 按钮白底白字
 
 ### 这次修的三个问题
