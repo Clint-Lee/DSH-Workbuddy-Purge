@@ -1062,6 +1062,11 @@ function canonicalJson(value: unknown): string {
       // "encrypted, start WorkBuddy once" even after the app was opened/signed in.
       // No user env var, restart or manual step: just retry the key discovery.
       clearAtRestKeyCache()
+      // Also clear sticky "sign-in rejected" marks. Dead accounts are skipped
+      // by the status probe, so a just-re-signed-in account could never be
+      // re-probed and stayed red forever. A revoked credential is re-marked
+      // dead by the next credits probe.
+      core.pool.clearAllCredentialDead()
       const accounts = await core.pool.scan()
       ctx.logger.info?.(`dsh-workbuddy-xdpool: discovered ${accounts.length} account(s)`)
       // Also re-fetch the catalog. "Detect accounts again" is the button users

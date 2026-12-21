@@ -54,6 +54,16 @@ import {
 export { POOL_ACCOUNT_DISABLE_PATH, POOL_CHECKIN_PATH, POOL_MODELS_SAVE_PATH, POOL_RESET_COOLDOWN_PATH, POOL_RESCAN_PATH, POOL_STATUS_PATH }
 export type { PoolWebStatus }
 
+/**
+ * Last low-frequency revival probe per account. A benched ("sign-in rejected")
+ * account is skipped by the normal status path, so without a periodic probe the
+ * ONLY clear path (a successful credits read) can never run — a re-signed-in
+ * account stays red forever. Mirrors the reference project's `reviveBenched`:
+ * probe occasionally, revive on success, re-bench on failure.
+ */
+const deadReviveProbeAtMs = new Map<string, number>()
+const DEAD_REVIVE_PROBE_INTERVAL_MS = 5 * 60 * 1000
+
 /** Constructor dependencies — a narrow slice of the pool runtime. */
 export interface PoolStatusRouteOptions {
   pool: WorkBuddyAccountPool
@@ -407,9 +417,30 @@ export async function poolWebStatus(
     // Absent means "earned nothing today", which the card renders as silence.
     const earned = deps.scheduler?.().earningsToday[account.id]
     if (earned !== undefined) Object.assign(row, { automationToday: earned })
-    // Dead sign-ins are skipped outright: the upstream already said no, so
-    // re-probing them on every card refresh only adds two guaranteed 401s per
-    // account (and a wall of red text the user cannot act on beyond signing in).
+    // Dead sign-ins are skipped on the normal path — but probed occasionally so
+    // a re-signed-in account can revive on its own. Without this the account is
+    // permanently skipped and can never clear its own dead mark.
+    if (row.credentialDead === true) {
+      const last = deadReviveProbeAtMs.get(account.id)
+      if (last === undefined) {
+        // First time we see this dead row: just remember when. The account was
+        // just probed (that's how it got marked), so do not probe again now.
+        deadReviveProbeAtMs.set(account.id, now)
+      } else if (now - last >= DEAD_REVIVE_PROBE_INTERVAL_MS) {
+        deadReviveProbeAtMs.set(account.id, now)
+        try {
+          const credits = await deps.client.fetchCredits(account.credential)
+          // A live read proves the sign-in works again: revive it in the pool.
+          // The normal branch below then renders fresh credits and check-in.
+          deps.pool.clearCredentialDead(account.id)
+          row.credentialDead = false
+          delete row.credentialDeadUntil
+          deadReviveProbeAtMs.delete(account.id)
+        } catch {
+          // Still rejected: leave the dead mark and red row as-is.
+        }
+      }
+    }
     if (!row.cooling && row.credentialDead !== true) {
       // Tracked locally as well as on the row: TypeScript keeps `row.credentialDead`
       // narrowed to false here, and the check-in probe below must see the mark
@@ -633,6 +664,13 @@ export function registerPoolStatusRoute(ctx: Context, deps: PoolStatusRouteOptio
         if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
         if (!loopbackOrigin(req)) return json(res, 403, { error: 'origin-not-trusted' })
         try {
+          // A rescan is the user's explicit "I signed in again, re-check me"
+          // action. Clear the sticky "sign-in rejected" marks first: dead
+          // accounts are skipped by the status probe, so without this the
+          // just-re-signed-in account could never be re-probed and stayed red
+          // forever. A genuinely revoked credential is simply re-marked dead
+          // by the next credits probe.
+          deps.pool.clearAllCredentialDead()
           const accounts = await deps.pool.scan()
           json(res, 200, { accounts: accounts.length })
         } catch (error: unknown) {

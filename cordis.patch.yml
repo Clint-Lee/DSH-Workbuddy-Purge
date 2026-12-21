@@ -65,6 +65,22 @@
     personaPrefix: ""
     personaSuffix: ""
 
+# ── 后台任务走 WorkBuddy 免费模型，不扣 DSH 官方余额 ────────────────────
+# 会话标题与压缩摘要是 DSH 的后台 LLM 调用。它们默认继承"当前请求路由"，
+# 首条消息在默认模型还是 deepseek-account 时会落到官方账号，持续扣 DSH 充值
+# 余额 —— 用户明明选的是 WorkBuddy 模型却在掉余额，根因就在这里。
+# 固定到 WorkBuddy 池的免费模型：池模型 cost=NO_COST，走 WorkBuddy 积分，
+# 不碰 DSH 官方余额。若池里暂无账号，标题会退回确定性标题（不扣费）。
+- id: session-title-llm
+  config:
+    provider: workbuddy-xdpool
+    model: hy4flash-free
+
+- id: compaction-basic
+  config:
+    summarizationProvider: workbuddy-xdpool
+    summarizationModel: hy4flash-free
+
 - insert:
     # ── 模型池 ────────────────────────────────────────────────────────
     - id: llm-workbuddy-xdpool

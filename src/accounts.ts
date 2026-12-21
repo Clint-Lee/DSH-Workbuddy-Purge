@@ -1205,6 +1205,23 @@ export class WorkBuddyAccountPool {
           label: accountLabel(credential),
           ...signedInAgain ? { credentialDeadUntilMs: 0 } : {},
         })
+      } else if (
+        (existing.credentialDeadUntilMs ?? 0) > Date.now()
+        && isLiveAuthFile(credential.sourcePath)
+        && (credential.refreshToken !== existing.credential.refreshToken
+          || credential.accessToken !== existing.credential.accessToken)
+      ) {
+        // The account is benched ("sign-in rejected") and the desktop app's live
+        // file now carries a DIFFERENT token: the user re-signed in. Take it and
+        // revive, even if the plugin's own refreshed copy still ranks newer by
+        // issue time. Otherwise a spent refresh copy could outrank a genuine
+        // re-login forever and the account stays rejected with no way back.
+        byId.set(id, {
+          ...existing,
+          credential,
+          label: accountLabel(credential),
+          credentialDeadUntilMs: 0,
+        })
       }
     }
 
@@ -1708,6 +1725,11 @@ export class WorkBuddyAccountPool {
     const account = this.accounts.find(item => item.id === accountId)
     if (account === undefined) return
     account.credentialDeadUntilMs = 0
+  }
+
+  /** Clear every sticky "sign-in rejected" mark (e.g. user clicked rescan after re-login). */
+  clearAllCredentialDead(): void {
+    for (const account of this.accounts) account.credentialDeadUntilMs = 0
   }
 
   /** Accounts currently kept out of rotation because their sign-in was rejected. */

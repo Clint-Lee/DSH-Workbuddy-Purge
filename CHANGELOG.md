@@ -1,3 +1,27 @@
+## 1.9.23 — 凭据失效自动恢复 + 后台任务不再扣 DSH 余额
+
+### 这次修的根因（对照 dsh-xdpool 与原 dsh-workbuddy-connect 源码）
+
+1. **重新登录后仍显示「登录已被拒绝」**
+   - 根因一：`poolWebStatus` 对 dead 账号完全跳过探测，而唯一能清死标记的 `fetchCredits` 成功路径因此永远跑不到 → 死锁。
+   - 根因二：dead 标记清零只在 `isFresher()` 为真时执行；当插件自己的 `refreshed` 副本按签发时间压过桌面端重新登录的 live 文件时，新 token 永远用不上。
+   - 修复：
+     - 扫描时：dead 账号只要 live 文件里的 token 发生变化，就立即采用并清死标记（不再被 refreshed 副本挡住）。
+     - 卡片状态轮询时：dead 账号每 5 分钟做一次只读探活（`fetchCredits`），成功即自动复活，失败保持。参考 dsh-xdpool 的 `reviveBenched` 思路。
+     - 点「重新检测账号」/`rescan`：清密钥失败缓存 + 清全部 sticky 死标记，立即重扫。
+2. **用 WorkBuddy 模型却持续扣 DSH 充值余额**
+   - 根因：模型池本身 `cost: NO_COST` + `INERT_AUTH` + loopback shim 三件套不扣 DSH 余额；但 DSH 的**会话标题与压缩摘要**是后台 LLM 调用，默认继承「当前请求路由」，首条消息在默认模型仍是 `deepseek-account` 时会落到官方账号，持续扣 DSH 余额。
+   - 修复：在 bundle 的 `cordis.patch.yml` 里把 `session-title-llm` 与 `compaction-basic` 的 provider/model 固定到 WorkBuddy 池的免费模型（`workbuddy-xdpool` / `hy4flash-free`）。若池里暂无账号，标题退回确定性标题，不扣费。
+3. 测试：新增 `tests/credential-dead-revival.test.ts`，全量 41 个测试文件 / 470 个用例通过。
+
+### 分发包
+
+- Windows 一键 zip 更新到 `dist/DSH-Workbuddy-Purge-v1.9.23.zip`。
+- Linux / macOS 自解压安装器更新到 `dist/DSH-Workbuddy-Purge-v1.9.23-linux.sh`。
+- 旧版 v1.9.20–v1.9.22 安装包从 `dist` 移除。
+
+---
+
 ## 1.9.22 — 一键安装强制覆盖旧副本，解决别人装完仍报图片错误
 
 ### 这次修的是什么
