@@ -35,7 +35,7 @@ describe('workbuddyAppExecutableCandidates — Windows', () => {
     const fromRegistry = 'D:\\workbuddyai\\WorkBuddyAI.exe'
     const candidates = workbuddyAppExecutableCandidates(
       WIN, 'C:\\Users\\x', { LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' },
-      undefined, () => [fromRegistry],
+      undefined, () => [fromRegistry], () => [],
     )
     expect(candidates[0]).toBe(fromRegistry)
   })
@@ -43,9 +43,18 @@ describe('workbuddyAppExecutableCandidates — Windows', () => {
   it('tries the explicit override first', () => {
     const candidates = workbuddyAppExecutableCandidates(
       WIN, 'C:\\Users\\x', { WORKBUDDY_APP_EXECUTABLE: 'D:\\custom\\WorkBuddy.exe' },
-      undefined, () => ['D:\\registry\\WorkBuddy.exe'],
+      undefined, () => ['D:\\registry\\WorkBuddy.exe'], () => ['D:\\running\\WorkBuddy.exe'],
     )
     expect(candidates[0]).toBe('D:\\custom\\WorkBuddy.exe')
+  })
+
+  it('puts a running app ahead of the registry', () => {
+    const candidates = workbuddyAppExecutableCandidates(
+      WIN, 'C:\\Users\\x', {},
+      undefined, () => ['D:\\registry\\WorkBuddy.exe'], () => ['D:\\running\\WorkBuddy.exe'],
+    )
+    expect(candidates[0]).toBe('D:\\running\\WorkBuddy.exe')
+    expect(candidates[1]).toBe('D:\\registry\\WorkBuddy.exe')
   })
 
   it('enumerates drives for the fallback instead of assuming the system one', () => {

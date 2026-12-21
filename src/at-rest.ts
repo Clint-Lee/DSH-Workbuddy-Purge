@@ -608,12 +608,13 @@ export function workbuddyAppExecutableCandidates(
   env: NodeJS.ProcessEnv = process.env,
   readBundleExecutable: (bundle: string) => string | undefined = macosBundleExecutable,
   registryPaths: () => string[] = windowsRegistryAppPaths,
+  runningPaths: () => string[] = windowsRunningAppPaths,
 ): string[] {
   const candidates: (string | undefined)[] = [env[WORKBUDDY_APP_EXECUTABLE_ENV]?.trim()]
   if (platform === 'win32') {
     // Running process first: when the app is open this is the exact binary that
     // owns the encrypted auth file. No user setup required.
-    candidates.push(...windowsRunningAppPaths())
+    candidates.push(...runningPaths())
     candidates.push(...registryPaths())
     candidates.push(...windowsFallbackAppPaths(env))
   } else if (platform === 'darwin') {

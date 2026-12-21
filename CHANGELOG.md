@@ -1,3 +1,21 @@
+## 1.9.24 — 静态目录补 reasoning 档位，修复 UNSUPPORTED_REASONING_EFFORT "max"
+
+### 根因
+
+上游拉取模型目录失败（如账号被拒导致 401）时，插件退回静态 fallback 目录；该表没有 supportedEfforts，host 侧对 profile 默认 easoningEffort: max 的校验直接抛 UNSUPPORTED_REASONING_EFFORT——即使真实模型支持 max。
+
+### 修复
+
+静态目录为实测支持 reasoning 的模型补上真实档位（deepseek-v4.1-flash / glm-5.3 / glm-5.3-flash = low/high/max，hy4-preview / hy4free = high），fallback 时 effort 校验不再错杀。
+
+同时：WorkBuddy 可执行文件探测支持注入"运行进程"来源并新增测试（运行进程 > 注册表 > 推测），pp-location 测试套件同步更新。
+
+### 分发包
+
+- dist/DSH-Workbuddy-Purge-v1.9.24.zip
+- dist/DSH-Workbuddy-Purge-v1.9.24-linux.sh
+
+---
 ## 1.9.23 — 凭据失效自动恢复 + 后台任务不再扣 DSH 余额
 
 ### 这次修的根因（对照 dsh-xdpool 与原 dsh-workbuddy-connect 源码）
