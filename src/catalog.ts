@@ -28,6 +28,17 @@ export interface WorkBuddyModelInfo {
 }
 
 /**
+ * Upstream model ids that were RENAMED, not removed. Saved selections keep the
+ * old id forever; if we filter on it literally the replacement model vanishes
+ * from the picker after an upstream rename. Map the old id to its successor at
+ * read time so existing installs keep working without a config edit. Keys are
+ * old ids; values are the ids the gateway uses now.
+ */
+const MODEL_ID_ALIASES: Readonly<Record<string, string>> = {
+  hy4free: 'hy4flash-free',
+}
+
+/**
  * Static fallback used before the first live catalog fetch, and whenever the
  * upstream cannot be reached.
  *
@@ -104,7 +115,18 @@ export class WorkBuddyCatalog {
    */
   visible(): readonly WorkBuddyModelInfo[] {
     const enabled = this.selection.enabledModelIds
-    const allow = enabled === undefined ? undefined : new Set(enabled)
+    // Migrate renamed ids at read time. When the live catalog still has the old
+    // id, honour it literally (no premature migration); only when the old id is
+    // gone AND the new one exists do we substitute. This keeps old gateways and
+    // new gateways both working with the same saved selection.
+    const present = new Set(this.models.map(model => model.id))
+    const migrated = enabled === undefined
+      ? undefined
+      : enabled.map(id => {
+          const replacement = MODEL_ID_ALIASES[id]
+          return replacement !== undefined && !present.has(id) && present.has(replacement) ? replacement : id
+        })
+    const allow = migrated === undefined ? undefined : new Set(migrated)
     const images = this.selection.imageModelIds
     const imageSet = images === undefined ? undefined : new Set(images)
     const budgets = this.selection.contextBudgets

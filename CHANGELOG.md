@@ -1,3 +1,17 @@
+## 1.9.26 — 上游模型改名 hy4free → hy4flash-free 自动迁移
+
+### 根因与修复
+
+上游把免费模型 id 从 hy4free 改成了 hy4flash-free。已保存的 enabledModelIds 里仍是旧 id，旧的 isible() 按字面过滤，导致新 id 被隐藏、卡片显示“内置列表（离线）/ 没读到网关模型表”。
+
+现在 isible() 做读取时迁移：仅当旧 id 在当前目录里不存在、且新 id 存在时，把旧 id 自动替换为新 id；旧网关仍提供旧 id 时保持原样。用户无需手改配置，同事的旧配置也能自动适配。
+
+### 分发包
+
+- dist/DSH-Workbuddy-Purge-v1.9.26.zip
+- dist/DSH-Workbuddy-Purge-v1.9.26-linux.sh
+
+---
 ## 1.9.25 — 死号复活改用 chat 探活，修复「检测正常、一发消息就失效」
 
 ### 根因
