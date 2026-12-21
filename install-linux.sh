@@ -30,7 +30,7 @@ for required in "$ROOT/lib/client.js" "$ROOT/lib/index.js" "$ROOT/packages/dsh-p
 done
 ok "插件包完整（$ROOT）"
 
-# 1.9.24: reject old cached packages. An old installer still reported "installed"
+# 1.9.25: reject old cached packages. An old installer still reported "installed"
 # while DSH loaded stale lib/index.js, producing the maxImageBytes / 11128 errors.
 version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8-sig")).get("version",""))' "$ROOT/package.json" 2>/dev/null || true)"
 if ! python3 - "$ROOT" "$version" <<'PY'
@@ -47,7 +47,7 @@ if '--dshp-on-accent' not in purge:
 try:
     nums = tuple(int(x) for x in version.split('.')[:3])
     if nums < (1, 9, 22):
-        missing.append('version=' + version + ' (<1.9.24)')
+        missing.append('version=' + version + ' (<1.9.25)')
 except Exception:
     missing.append('version=' + repr(version))
 if missing:
@@ -55,7 +55,7 @@ if missing:
     sys.exit(2)
 PY
 then
-  err "你拿到的是旧安装包，缺少本次修复标记或版本低于 v1.9.24"
+  err "你拿到的是旧安装包，缺少本次修复标记或版本低于 v1.9.25"
   err "请重新下载最新安装包，删除旧解压目录后完整解压，再运行本脚本。"
   exit 1
 fi

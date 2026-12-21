@@ -94,6 +94,7 @@ describe('a dead account revives on a fresh sign-in', () => {
     let probes = 0
     const client = {
       fetchCredits: vi.fn(async () => { probes += 1; return { total: 1, packages: [] } }),
+      probeChat: vi.fn(async () => { probes += 1; return true }),
       fetchCheckinStatus: vi.fn(async () => ({
         active: false, todayCheckedIn: false, streakDays: 0,
         dailyCredit: 0, todayCredit: 0, isStreakDay: false, nextStreakDay: 0, streakBonusCredit: 0,

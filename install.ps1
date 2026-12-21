@@ -101,11 +101,11 @@ $missingMarks = @()
 foreach ($mark in $needMarks) { if (-not $indexText.Contains($mark)) { $missingMarks += $mark } }
 if (-not $purgeText.Contains('--dshp-on-accent')) { $missingMarks += '--dshp-on-accent' }
 $parsedVer = $null
-if ([version]::TryParse($pkgVer, [ref]$parsedVer) -and $parsedVer -lt [version]'1.9.24') { $missingMarks += "version=$pkgVer (<1.9.24)" }
+if ([version]::TryParse($pkgVer, [ref]$parsedVer) -and $parsedVer -lt [version]'1.9.25') { $missingMarks += "version=$pkgVer (<1.9.25)" }
 if ($missingMarks.Count -gt 0) {
     Write-Err "你拿到的是旧安装包，缺少本次修复标记：$($missingMarks -join ', ')"
     Write-Host ""
-    Write-Host "   请重新从提供者处获取 v1.9.24 或更新的安装包，" -ForegroundColor Yellow
+    Write-Host "   请重新从提供者处获取 v1.9.25 或更新的安装包，" -ForegroundColor Yellow
     Write-Host "   删除旧解压目录后完整解压，再运行本脚本。" -ForegroundColor Yellow
     Write-Host ""
     Read-Host "按回车退出"

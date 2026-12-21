@@ -1436,6 +1436,42 @@ export class WorkBuddyUpstreamClient {
     }
   }
 
+  /**
+   * Cheap chat-channel liveness probe: one tiny completion that is immediately
+   * aborted. Used to revive a benched ("sign-in rejected") account: credits/
+   * billing calls can succeed while the CHAT channel is still refused, so a
+   * credits-only probe would wrongly clear the dead mark and let the next real
+   * request fail again. Only a 200 from the chat endpoint proves the account can
+   * actually serve a conversation.
+   */
+  async probeChat(credential: WorkBuddyCredential, modelId: string): Promise<boolean> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20_000)
+    try {
+      const body = this.prepareChatBody(JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+        max_tokens: 1,
+      }))
+      const result = await this.chatStream(credential, body, controller.signal)
+      if (!result.ok) return false
+      // Read a little then drop the stream — we only need the status 200.
+      try {
+        const reader = result.response.body?.getReader()
+        if (reader !== undefined) {
+          await reader.read()
+          await reader.cancel().catch(() => undefined)
+        }
+      } catch { /* body already gone */ }
+      return true
+    } catch {
+      return false
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   /** POST the token-refresh endpoint; the caller merges the outcome. */
   async refreshToken(credential: WorkBuddyCredential): Promise<WorkBuddyRefreshOutcome> {
     const response = await this.fetchImpl(`${chatBase(credential)}/v2/plugin/auth/token/refresh`, {

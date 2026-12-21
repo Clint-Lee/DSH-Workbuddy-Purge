@@ -1,3 +1,24 @@
+## 1.9.25 — 死号复活改用 chat 探活，修复「检测正常、一发消息就失效」
+
+### 根因
+
+v1.9.23 的 5 分钟自动复活用 etchCredits（billing 域）验证，但账单接口成功不代表 chat 域可用：被上游限制的账号可以读积分、chat 却 401。于是探活把死号放回池子 → 下一个请求撞上它 → 再标 dead，死循环，表现为“检测时正常、一发消息就变红”。
+
+另外 web-status 正常分支也在 etchCredits 成功时清 dead 标记，同样把“账单可用但 chat 不可用”的账号误复活。
+
+### 修复
+
+- 新增 UpstreamClient.probeChat(credential, modelId)：发一条 max_tokens: 1 的最小 chat 请求并立即中断，只认 HTTP 200。
+- 5 分钟自动复活改用 probeChat；只有 chat 真能用才清死标记。
+- web-status 正常分支不再用 etchCredits 成功清 dead 标记（只刷新积分显示）。
+- session_dead 处理仍保留：401 时强制刷新一次 token，刷新失败/不变 → 标 dead 轮换下一账号。
+
+### 分发包
+
+- dist/DSH-Workbuddy-Purge-v1.9.25.zip
+- dist/DSH-Workbuddy-Purge-v1.9.25-linux.sh
+
+---
 ## 1.9.24 — 静态目录补 reasoning 档位，修复 UNSUPPORTED_REASONING_EFFORT "max"
 
 ### 根因

@@ -429,13 +429,19 @@ export async function poolWebStatus(
       } else if (now - last >= DEAD_REVIVE_PROBE_INTERVAL_MS) {
         deadReviveProbeAtMs.set(account.id, now)
         try {
-          const credits = await deps.client.fetchCredits(account.credential)
-          // A live read proves the sign-in works again: revive it in the pool.
-          // The normal branch below then renders fresh credits and check-in.
-          deps.pool.clearCredentialDead(account.id)
-          row.credentialDead = false
-          delete row.credentialDeadUntil
-          deadReviveProbeAtMs.delete(account.id)
+          // Probe the CHAT channel, not just credits: billing can succeed while
+          // chat is still refused, and a credits-only probe would wrongly revive
+          // an account whose next real request fails again.
+          const probeModel = deps.catalogs[region].current()[0]?.id
+          if (probeModel !== undefined) {
+            const alive = await deps.client.probeChat(account.credential, probeModel)
+            if (alive) {
+              deps.pool.clearCredentialDead(account.id)
+              row.credentialDead = false
+              delete row.credentialDeadUntil
+              deadReviveProbeAtMs.delete(account.id)
+            }
+          }
         } catch {
           // Still rejected: leave the dead mark and red row as-is.
         }
@@ -452,9 +458,9 @@ export async function poolWebStatus(
         // the card refresh is the most frequent place we learn it. The expiry
         // travels with it, because `expiry` mode sorts on it.
         deps.pool.noteCredits(account.id, credits.total, credits.nearestExpiryMs)
-        // A live read is proof the sign-in works, so undo any earlier dead mark
-        // the same way a successful token refresh does.
-        deps.pool.clearCredentialDead(account.id)
+        // Billing may succeed while the CHAT channel is still refused. Do NOT
+        // clear a dead mark here — only a successful chat (or the revival probe)
+        // proves the account can actually serve a conversation.
         Object.assign(row, { credits: {
           total: credits.total,
           packages: credits.packages,
