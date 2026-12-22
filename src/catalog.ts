@@ -61,6 +61,12 @@ export const FALLBACK_WORKBUDDY_MODELS: readonly WorkBuddyModelInfo[] = [
   { id: 'auto', name: 'Auto', contextWindow: 256_000, maxOutputTokens: 32_000, supportsImages: true },
   { id: 'hy4-preview', name: 'Hy4 preview', contextWindow: 1_000_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0.29, reasoning: { supportedEfforts: ['high'], defaultEffort: 'high' } },
   { id: 'hy4free', name: 'Hy4', contextWindow: 960_000, maxOutputTokens: 64_000, supportsImages: false, multiplier: 0, reasoning: { supportedEfforts: ['high'], defaultEffort: 'high' } },
+  // Current upstream ids (2026-12-21). Keep `hy4free` above for old gateways,
+  // but the offline table must also list the renamed/current rows so a failed
+  // catalog fetch still offers the models the gateway now actually accepts.
+  { id: 'hy4std', name: 'Hy4', contextWindow: 960_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0, reasoning: { supportedEfforts: ['high'], defaultEffort: 'high' } },
+  { id: 'hy4flash-free', name: 'Hy4 flash', contextWindow: 960_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0, reasoning: { supportedEfforts: ['high'], defaultEffort: 'high' } },
+  { id: 'hy4flash', name: 'Hy4 flash', contextWindow: 960_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0, reasoning: { supportedEfforts: ['high'], defaultEffort: 'high' } },
   { id: 'hy3', name: 'Hy3', contextWindow: 192_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0 },
   { id: 'hy3-x', name: 'Hy3', contextWindow: 192_000, maxOutputTokens: 64_000, supportsImages: true, multiplier: 0.05 },
   // Reasoning efforts captured live from the upstream (2026-12-21). Without

@@ -1,3 +1,10 @@
+## 1.9.27 — 离线模型表补齐当前 Hy4 模型 ID
+
+v1.9.26 的读取时别名迁移只在目录里存在新 id 时生效；离线 fallback 表仍只有旧 hy4free，所以断网或拉目录失败时看不到 hy4flash-free。本版把当前上游 id（hy4std / hy4flash-free / hy4flash）补进内置表，同时保留 hy4free 兼容旧网关。
+
+发同事的包：dist/DSH-Workbuddy-Purge-v1.9.27.zip。
+
+---
 ## 1.9.26 — 上游模型改名 hy4free → hy4flash-free 自动迁移
 
 ### 根因与修复
